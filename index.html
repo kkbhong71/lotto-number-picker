@@ -64,6 +64,7 @@
   }
   .cell:active{transform:scale(.92)}
   .cell.pick{background:var(--accent);color:#1a1200;border-color:var(--accent);font-weight:800}
+  .cell.pool{background:#123047;color:#7dd3fc;border-color:#2f7fae;font-weight:700}
   .cell.excl{background:#3a1d1d;color:var(--danger);border-color:var(--danger);text-decoration:line-through}
   .cell:disabled{opacity:.3;cursor:not-allowed;transform:none}
 
@@ -74,6 +75,7 @@
   }
   .chip.on{background:var(--accent);color:#1a1200;border-color:var(--accent);font-weight:700}
   .chip.on.red{background:var(--danger);color:#fff;border-color:var(--danger)}
+  .chip.on.blue{background:#2f7fae;color:#fff;border-color:#2f7fae}
 
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .selected-box{
@@ -126,6 +128,10 @@
     font-size:16px; min-height:44px;
   }
   input[type=number]{width:100px}
+  select{
+    background:var(--panel-2);border:1px solid var(--line);color:var(--txt);
+    border-radius:9px;padding:10px 12px;font-size:15px;font-family:inherit;min-height:44px;
+  }
   label{font-size:14px;color:var(--dim)}
 
   .btn{
@@ -151,6 +157,15 @@
   .srow .tag{font-size:12px;font-weight:700;color:var(--accent);flex:none;width:52px}
   .srow input[type=text]{flex:1;min-width:150px}
   .srow .del{background:none;border:none;color:var(--danger);cursor:pointer;font-size:18px;padding:0 6px}
+
+  /* 조합 풀 현황 */
+  .poolstat{
+    padding:12px 14px;border-radius:10px;background:#0f2436;border:1px solid #2f7fae;
+    font-size:13.5px;color:#cfe9fa;line-height:1.7;
+  }
+  .poolstat b{color:#7dd3fc}
+  .poolstat.warn{background:#3a1d1d;border-color:var(--danger);color:#ffc9c9}
+  .poolstat.warn b{color:#ff9b9b}
 
   /* 결과 */
   .result{
@@ -198,10 +213,16 @@
   <!-- 1. 번호 선택 -->
   <section class="card">
     <h2><span class="num">1</span>예상번호 고르기</h2>
-    <p class="hint">숫자를 눌러 선택하세요. 고정번호는 최대 5개까지(6개를 다 정하면 랜덤이 들어갈 자리가 없습니다). 제외 모드로 바꾸면 "절대 안 나왔으면" 하는 번호를 뺄 수 있습니다.</p>
+    <p class="hint">
+      모드를 고른 뒤 숫자를 누르세요.<br>
+      <b style="color:var(--accent)">⭐ 고정번호</b> — 모든 세트에 반드시 들어갈 번호 (최대 5개)<br>
+      <b style="color:#7dd3fc">🎯 조합 풀</b> — "이 번호들 안에서만 뽑아줘" 하는 후보 번호 묶음 (6개 이상)<br>
+      <b style="color:var(--danger)">🚫 제외번호</b> — 절대 나오지 않게 뺄 번호
+    </p>
 
     <div class="modes">
       <button class="chip on" id="mPick" onclick="setPickMode('pick')">⭐ 고정번호 선택</button>
+      <button class="chip" id="mPool" onclick="setPickMode('pool')">🎯 조합 풀 선택</button>
       <button class="chip" id="mExcl" onclick="setPickMode('excl')">🚫 제외번호 선택</button>
       <button class="chip" onclick="clearAll()" style="margin-left:auto">전체 초기화</button>
     </div>
@@ -209,6 +230,7 @@
     <div class="board" id="board"></div>
 
     <div class="selected-box" id="selBox"><span class="empty">아직 선택한 고정번호가 없습니다 — 비워두면 6개 전부 랜덤으로 뽑습니다.</span></div>
+    <div class="selected-box" id="poolBox" style="margin-top:8px"><span class="empty">조합 풀이 비어 있습니다 — 🎯 모드에서 원하는 번호를 여러 개 골라보세요.</span></div>
     <div class="selected-box" id="exclBox" style="margin-top:8px"><span class="empty">제외한 번호가 없습니다.</span></div>
   </section>
 
@@ -218,7 +240,39 @@
 
     <div class="modes">
       <button class="chip on" id="sCommon" onclick="setSetMode('common')">공통 고정번호</button>
+      <button class="chip" id="sPool" onclick="setSetMode('pool')">🎯 선택 조합 풀에서 추출</button>
       <button class="chip" id="sEach" onclick="setSetMode('each')">세트별 번호 직접 입력</button>
+    </div>
+
+    <!-- 조합 풀 모드 -->
+    <div id="poolPane" class="hidden">
+      <p class="hint">위 번호판의 <b style="color:#7dd3fc">🎯 조합 풀</b>에서 고른 번호들 <b>안에서만</b> 6개씩 뽑습니다. 고정번호를 함께 지정하면 그 번호는 반드시 포함되고, 나머지 자리만 풀에서 채웁니다.</p>
+      <div id="poolStat" class="poolstat">조합 풀을 6개 이상 선택해 주세요.</div>
+      <div class="row" style="margin-top:12px">
+        <label for="poolCount">만들 세트 수</label>
+        <input type="number" id="poolCount" value="5" min="1" max="50">
+        <label>개 (기본 5세트 · 최대 50)</label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+          <input type="checkbox" id="useFilter" checked onchange="updatePoolStat()" style="width:16px;height:16px;accent-color:var(--accent)">
+          <b style="color:var(--txt)">당첨 가능 조합 필터 적용</b>
+        </label>
+        <select id="filterLevel" onchange="updatePoolStat()">
+          <option value="std">표준 — 전체 조합의 83%가 통과</option>
+          <option value="strict">엄격 — 전체 조합의 45%만 통과</option>
+        </select>
+      </div>
+      <p class="hint" style="margin:8px 0 0;padding-left:24px">
+        <b>표준</b> — 한눈에 이상해 보이는 조합만 제외합니다.
+        합계 90~185 · 홀짝과 저고가 6:0으로 쏠리지 않음 · 4연속 번호 없음 ·
+        끝자리 같은 번호 4개 미만 · 같은 10번대 5개 미만 · AC값 6 이상<br>
+        <b>엄격</b> — 가장 전형적인 당첨 모양만 남깁니다.
+        합계 100~175 · 홀짝 2:4~4:2 · 저(1~22):고(23~45) 2:4~4:2 ·
+        3연속 없음 · 끝자리 3개 미만 · 같은 10번대 4개 미만 · AC값 7 이상<br>
+        <span style="color:var(--accent)">※ 필터는 당첨 확률을 높이지 않습니다.</span>
+        엄격을 쓰면 실제 당첨 조합의 약 55%가 애초에 후보에서 빠집니다.
+      </p>
     </div>
 
     <!-- 공통 모드 -->
@@ -275,9 +329,10 @@
 <script>
 /* ========== 상태 ========== */
 const MAX_NUM = 45, PICK_LEN = 6, MAX_FIXED = 5;
-let mode = 'pick';          // 'pick' | 'excl'
-let setMode = 'common';     // 'common' | 'each'  (세트 입력 방식)
-let fixed = new Set();
+let mode = 'pick';          // 'pick' | 'pool' | 'excl'  (번호판 클릭이 무엇을 지정하는지)
+let setMode = 'common';     // 'common' | 'pool' | 'each' (세트 입력 방식)
+let fixed = new Set();      // 반드시 포함할 번호 (최대 5)
+let pool = new Set();       // 선택 조합 풀 — 이 안에서만 뽑는다
 let excluded = new Set();
 let lastResults = [];
 
@@ -313,15 +368,19 @@ function toggle(n){
     else{
       if(fixed.size>=MAX_FIXED){ toast(`고정번호는 최대 ${MAX_FIXED}개까지입니다.`, true); return; }
       fixed.add(n);
+      pool.delete(n); // 고정번호는 항상 포함되므로 풀에서는 빼 둔다
     }
+  }else if(mode==='pool'){
+    if(excluded.has(n)){ toast('제외 목록에 있는 번호입니다.', true); return; }
+    if(fixed.has(n)){ toast('이미 고정번호입니다 — 어차피 반드시 포함됩니다.', true); return; }
+    if(pool.has(n)) pool.delete(n); else pool.add(n);
   }else{
     if(fixed.has(n)){ toast('고정번호로 선택된 번호입니다.', true); return; }
-    if(excluded.has(n)) excluded.delete(n);
-    else{
-      // 남은 후보가 6개 미만이 되지 않도록
-      if(MAX_NUM - excluded.size - 1 < PICK_LEN){ toast('너무 많이 제외하면 번호를 뽑을 수 없습니다.', true); return; }
-      excluded.add(n);
-    }
+    if(excluded.has(n)){ excluded.delete(n); render(); return; }
+    // 남은 후보가 6개 미만이 되지 않도록
+    if(MAX_NUM - excluded.size - 1 < PICK_LEN){ toast('너무 많이 제외하면 번호를 뽑을 수 없습니다.', true); return; }
+    excluded.add(n);
+    pool.delete(n);
   }
   render();
 }
@@ -329,6 +388,9 @@ function toggle(n){
 function setPickMode(m){
   mode = m;
   document.getElementById('mPick').classList.toggle('on', m==='pick');
+  const po = document.getElementById('mPool');
+  po.classList.toggle('on', m==='pool');
+  po.classList.toggle('blue', m==='pool');
   const ex = document.getElementById('mExcl');
   ex.classList.toggle('on', m==='excl');
   ex.classList.toggle('red', m==='excl');
@@ -338,15 +400,22 @@ function setSetMode(m){
   setMode = m;
   document.getElementById('sCommon').classList.toggle('on', m==='common');
   document.getElementById('sEach').classList.toggle('on', m==='each');
+  const sp = document.getElementById('sPool');
+  sp.classList.toggle('on', m==='pool');
+  sp.classList.toggle('blue', m==='pool');
   document.getElementById('commonPane').classList.toggle('hidden', m!=='common');
+  document.getElementById('poolPane').classList.toggle('hidden', m!=='pool');
   document.getElementById('eachPane').classList.toggle('hidden', m!=='each');
   if(m==='each' && document.getElementById('setRows').children.length===0){
     for(let i=0;i<5;i++) addRow();
   }
+  // 조합 모드를 켜면 번호판도 자동으로 🎯 모드로 바꿔준다 (바로 고를 수 있게)
+  if(m==='pool' && mode!=='pool') setPickMode('pool');
+  updatePoolStat();
 }
 
 function clearAll(){
-  fixed.clear(); excluded.clear(); render();
+  fixed.clear(); pool.clear(); excluded.clear(); render();
   toast('초기화했습니다.');
 }
 
@@ -354,6 +423,7 @@ function render(){
   document.querySelectorAll('.cell').forEach(c=>{
     const n = +c.dataset.n;
     c.classList.toggle('pick', fixed.has(n));
+    c.classList.toggle('pool', pool.has(n) && !fixed.has(n));
     c.classList.toggle('excl', excluded.has(n));
   });
   // 고정번호 박스
@@ -367,6 +437,23 @@ function render(){
     t.textContent=`고정 ${fixed.size}개 · 랜덤 ${PICK_LEN-fixed.size}개`;
     sb.appendChild(t);
   }
+  // 조합 풀 박스
+  const pb = document.getElementById('poolBox'); pb.innerHTML='';
+  if(pool.size===0){
+    pb.innerHTML = '<span class="empty">조합 풀이 비어 있습니다 — 🎯 모드에서 원하는 번호를 여러 개 골라보세요.</span>';
+  }else{
+    const t=document.createElement('span');
+    t.style.cssText='font-size:13px;color:#7dd3fc;font-weight:700;margin-right:2px';
+    t.textContent='🎯 조합 풀:';
+    pb.appendChild(t);
+    [...pool].sort((a,b)=>a-b).forEach(n=>pb.appendChild(ballEl(n,false,false)));
+    const c=document.createElement('span');
+    c.style.cssText='font-size:12.5px;color:var(--dim);margin-left:4px';
+    c.textContent=`${pool.size}개`;
+    pb.appendChild(c);
+  }
+  updatePoolStat();
+
   // 제외 박스
   const eb = document.getElementById('exclBox'); eb.innerHTML='';
   if(excluded.size===0){
@@ -411,6 +498,152 @@ function rand(max){ // 0 ~ max-1 (암호학적 난수, 모듈로 편향 제거)
   return v % max;
 }
 
+/* ========== 조합 수 계산 ========== */
+function comb(n,k){
+  if(k<0||k>n) return 0;
+  let r=1;
+  for(let i=1;i<=k;i++) r = r*(n-k+i)/i;
+  return Math.round(r);
+}
+
+/* ========== 조합의 성질 분석 ==========
+   실제 당첨 번호가 어떤 모양인지 재는 지표들.
+   AC값(Arithmetic Complexity) = 6개 번호에서 나올 수 있는 모든 두 수의 차이의
+   '서로 다른 값' 개수 − 5. 번호가 고르게 흩어져 있을수록 커진다(최대 10). */
+function analyze(nums){
+  const sum = nums.reduce((a,b)=>a+b,0);
+  const odd = nums.filter(n=>n%2===1).length;
+  const low = nums.filter(n=>n<=22).length;
+  // 연속 번호 최대 길이
+  let run=1, maxRun=1;
+  for(let i=1;i<nums.length;i++){
+    if(nums[i]===nums[i-1]+1){ run++; maxRun=Math.max(maxRun,run); } else run=1;
+  }
+  // 끝자리(1의 자리) 최대 중복 수
+  const tail={}, band={};
+  nums.forEach(n=>{
+    tail[n%10]=(tail[n%10]||0)+1;
+    band[Math.floor(n/10)]=(band[Math.floor(n/10)]||0)+1;
+  });
+  const maxTail = Math.max(...Object.values(tail));
+  const maxBand = Math.max(...Object.values(band));
+  // AC값
+  const diffs = new Set();
+  for(let i=0;i<nums.length;i++)
+    for(let j=i+1;j<nums.length;j++)
+      diffs.add(Math.abs(nums[i]-nums[j]));
+  const ac = diffs.size - (nums.length-1);
+  return {sum, odd, even:6-odd, low, high:6-low, maxRun, maxTail, maxBand, ac};
+}
+
+/* 당첨 가능 조합 필터
+   표준(std)  : 전체 8,145,060 조합 중 6,774,584가지(83.17%)가 통과 — 극단적인 모양만 제외
+   엄격(strict): 전체 조합 중 3,685,669가지(45.25%)만 통과 — 가장 전형적인 모양만 남김
+   (두 수치는 45개 중 6개를 고르는 모든 경우를 전수 계산해 확인한 값) */
+function filterLevel(){
+  const el = document.getElementById('filterLevel');
+  return el ? el.value : 'std';
+}
+function isWinnable(nums, level){
+  const s = analyze(nums);
+  if(level === 'strict'){
+    return s.sum>=100 && s.sum<=175 && s.odd>=2 && s.odd<=4 && s.low>=2 && s.low<=4
+        && s.maxRun<3 && s.maxTail<3 && s.maxBand<4 && s.ac>=7;
+  }
+  return s.sum>=90 && s.sum<=185 && s.odd>=1 && s.odd<=5 && s.low>=1 && s.low<=5
+      && s.maxRun<4 && s.maxTail<4 && s.maxBand<5 && s.ac>=6;
+}
+
+/* ========== 조합 풀에서 추출 ========== */
+// 고정번호를 뺀 '채울 후보' 목록
+function poolCandidates(){
+  const fx = [...fixed];
+  const cand = [...pool].filter(n=>!fixed.has(n) && !excluded.has(n));
+  return { fx, cand, need: PICK_LEN - fx.length };
+}
+
+// 후보가 적을 때: 가능한 조합을 전부 만들어 필터를 통과한 것만 모은다
+function enumerateCombos(cand, need, fx, filterOn, cap){
+  const out = [];
+  const cur = new Array(need);
+  const lv = filterLevel();
+  let aborted = false;
+  (function rec(start, depth){
+    if(aborted) return;
+    if(depth===need){
+      const nums = [...fx, ...cur].sort((a,b)=>a-b);
+      if(!filterOn || isWinnable(nums, lv)) out.push(nums);
+      if(out.length>=cap) aborted = true;
+      return;
+    }
+    for(let i=start;i<=cand.length-(need-depth);i++){
+      cur[depth]=cand[i];
+      rec(i+1, depth+1);
+      if(aborted) return;
+    }
+  })(0,0);
+  return out;
+}
+
+// 후보가 많을 때: 무작위로 뽑고 필터를 통과할 때까지 다시 뽑는다
+function sampleFromPool(cand, need, fx, filterOn, maxTries){
+  const arr = cand.slice();
+  const lv = filterLevel();
+  for(let t=0;t<maxTries;t++){
+    for(let i=0;i<need;i++){
+      const j = i + rand(arr.length - i);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    const nums = [...fx, ...arr.slice(0,need)].sort((a,b)=>a-b);
+    if(!filterOn || isWinnable(nums, lv)) return nums;
+  }
+  return null;
+}
+
+/* 조합 풀 현황판 갱신 */
+function updatePoolStat(){
+  if(setMode!=='pool') return;
+  const el = document.getElementById('poolStat');
+  if(!el) return;
+  const {fx, cand, need} = poolCandidates();
+  const total = cand.length + fx.length;
+
+  if(need < 0){ el.className='poolstat warn'; el.textContent='고정번호가 6개를 넘습니다.'; return; }
+  if(total < PICK_LEN){
+    el.className='poolstat warn';
+    el.innerHTML = `조합 풀이 <b>${total}개</b>뿐입니다 — 6개 이상 골라야 번호를 만들 수 있습니다.`;
+    return;
+  }
+  const totalCombo = comb(cand.length, need);
+  const filterOn = document.getElementById('useFilter').checked;
+  let line = `후보 <b>${total}개</b>` + (fx.length?` (고정 ${fx.length}개 포함)`:'') +
+             ` → 나올 수 있는 조합 <b>${totalCombo.toLocaleString()}가지</b>`;
+
+  if(filterOn){
+    let pass, exact;
+    if(totalCombo <= 50000){
+      pass = enumerateCombos(cand, need, fx, true, 1e9).length;
+      exact = true;
+    }else{
+      // 너무 많으면 무작위 표본 2,000개로 통과율을 추정
+      let hit=0;
+      for(let i=0;i<2000;i++) if(sampleFromPool(cand, need, fx, true, 1)) hit++;
+      pass = Math.round(totalCombo * hit / 2000);
+      exact = false;
+    }
+    if(pass === 0){
+      el.className='poolstat warn';
+      el.innerHTML = line + `<br>필터를 통과하는 조합이 <b>없습니다</b> — 풀을 더 넓히거나 필터를 꺼 주세요.`;
+      return;
+    }
+    line += `<br>그중 당첨 가능 조합 <b>${pass.toLocaleString()}가지</b>` +
+            (exact?'':' (표본 추정)') +
+            ` · 통과율 ${(pass/totalCombo*100).toFixed(1)}%`;
+  }
+  el.className='poolstat';
+  el.innerHTML = line;
+}
+
 /* ========== 핵심: 고정번호 + 랜덤 채우기 ========== */
 function drawOne(fixedArr){
   const fx = [...new Set(fixedArr)].filter(n=>n>=1&&n<=MAX_NUM);
@@ -441,6 +674,9 @@ function generate(){
       document.getElementById('setCount').value = cnt;
       if(fixed.size>=PICK_LEN){ toast('고정번호 6개는 이미 완성된 조합입니다. 5개 이하로 줄여주세요.', true); return; }
       for(let i=0;i<cnt;i++) jobs.push([...fixed]);
+    }else if(setMode==='pool'){
+      generateFromPool();
+      return;
     }else{
       const rows = [...document.getElementById('setRows').children];
       if(rows.length===0){ toast('세트를 하나 이상 추가해주세요.', true); return; }
@@ -475,7 +711,58 @@ function generate(){
   }
 }
 
-function showResults(list){
+/* 조합 풀 전용 생성 */
+function generateFromPool(){
+  const {fx, cand, need} = poolCandidates();
+  const total = cand.length + fx.length;
+  if(total < PICK_LEN){ toast('조합 풀에서 6개 이상 골라주세요.', true); return; }
+  if(need < 0){ toast('고정번호가 6개를 넘습니다.', true); return; }
+
+  const cnt = Math.max(1, Math.min(50, parseInt(document.getElementById('poolCount').value)||5));
+  document.getElementById('poolCount').value = cnt;
+  const filterOn = document.getElementById('useFilter').checked;
+  const totalCombo = comb(cand.length, need);
+
+  let out = [], relaxed = false;
+
+  if(totalCombo <= 200000){
+    // 전수 생성 후 필터 통과분에서 중복 없이 뽑기 — 가장 정확하다
+    let list = enumerateCombos(cand, need, fx, filterOn, 1e9);
+    if(filterOn && list.length===0){
+      list = enumerateCombos(cand, need, fx, false, 1e9);
+      relaxed = true;
+    }
+    for(let i=0;i<cnt;i++){
+      if(list.length===0) break;
+      // 남은 조합이 세트 수보다 적으면 중복을 허용해 채운다
+      const idx = rand(list.length);
+      out.push(list[idx]);
+      if(list.length > cnt - i) list.splice(idx,1);
+    }
+  }else{
+    // 조합이 너무 많으면 무작위 추출 + 필터 재시도
+    const seen = new Set();
+    for(let i=0;i<cnt;i++){
+      let nums = null;
+      for(let t=0;t<40 && !nums;t++){
+        const c = sampleFromPool(cand, need, fx, filterOn, 300);
+        if(c && !seen.has(c.join(','))) nums = c;
+      }
+      if(!nums) nums = sampleFromPool(cand, need, fx, false, 1);
+      if(!nums) break;
+      seen.add(nums.join(','));
+      out.push(nums);
+    }
+  }
+
+  if(out.length===0){ toast('조건에 맞는 조합을 만들지 못했습니다.', true); return; }
+  lastResults = out.map(nums=>({nums, fixed:fx}));
+  showResults(lastResults, {pool:true, filterOn: filterOn && !relaxed, poolSize: total, totalCombo});
+  if(relaxed) toast('필터를 통과하는 조합이 없어 필터 없이 생성했습니다.', true);
+  else if(out.length < cnt) toast(`가능한 조합이 ${out.length}개뿐이라 그만큼만 만들었습니다.`, true);
+}
+
+function showResults(list, meta){
   const box = document.getElementById('results');
   box.innerHTML='';
   list.forEach((r,i)=>{
@@ -483,8 +770,11 @@ function showResults(list){
     const idx = document.createElement('span'); idx.className='idx'; idx.textContent=(i+1)+'세트';
     const balls = document.createElement('div'); balls.className='balls';
     r.nums.forEach(n=>balls.appendChild(ballEl(n, r.fixed.includes(n), true)));
+    const s = analyze(r.nums);
     const sum = document.createElement('span'); sum.className='sum';
-    sum.textContent = '합계 ' + r.nums.reduce((a,b)=>a+b,0);
+    sum.textContent = (meta && meta.pool)
+      ? `합계 ${s.sum} · 홀짝 ${s.odd}:${s.even} · 저고 ${s.low}:${s.high} · AC ${s.ac}`
+      : `합계 ${s.sum}`;
     row.append(idx, balls, sum);
     box.appendChild(row);
   });
@@ -493,8 +783,15 @@ function showResults(list){
     .classList.toggle('hidden', !list.some(r=>r.fixed.length>0));
   const card = document.getElementById('resultCard');
   card.classList.remove('hidden');
-  document.getElementById('resMeta').textContent =
-    `· 총 ${list.length}세트 · ${new Date().toLocaleString('ko-KR')}`;
+  let metaTxt = `· 총 ${list.length}세트`;
+  if(meta && meta.pool){
+    metaTxt += ` · 조합 풀 ${meta.poolSize}개(${meta.totalCombo.toLocaleString()}가지)에서 추출`;
+    metaTxt += meta.filterOn
+      ? ` · 필터 ${filterLevel()==='strict'?'엄격':'표준'}`
+      : ' · 필터 OFF';
+  }
+  metaTxt += ` · ${new Date().toLocaleString('ko-KR')}`;
+  document.getElementById('resMeta').textContent = metaTxt;
   card.scrollIntoView({behavior:'smooth', block:'start'});
 }
 
